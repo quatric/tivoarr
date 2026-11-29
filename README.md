@@ -137,3 +137,11 @@ Uploaded to: `RCLONE_REMOTE_PATH/<date>/`
 ## License
 
 MIT
+
+
+---
+
+## Contact
+
+- Email: quatricsoftware@gmail.com
+- Discord: https://discord.gg/GDsUqK498S
