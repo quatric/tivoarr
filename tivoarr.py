@@ -14,23 +14,21 @@ warnings.filterwarnings("ignore", category=DeprecationWarning)
 # ---------------------------------------------------------------------------
 # Configuration — edit these values or set the corresponding env variables
 # ---------------------------------------------------------------------------
-MEDIA_ACCESS_KEY    = os.environ.get("TIVO_MAK", "")
-TIVO_LAN_IP         = os.environ.get("TIVO_LAN_IP", "")           # LAN IP of the TiVo unit
-RELAY_TAILSCALE_IP  = os.environ.get("RELAY_TAILSCALE_IP", "")    # Tailscale IP of the relay host
-RELAY_SSH_USER      = os.environ.get("RELAY_SSH_USER", "dvr")
-SSH_KEY_PATH        = os.path.expanduser(os.environ.get("SSH_KEY_PATH", "~/.ssh/id_ed25519"))
-LOCAL_HTTP_PORT     = int(os.environ.get("LOCAL_HTTP_PORT", "9003"))   # tunnelled TiVo HTTPS (443)
+MEDIA_ACCESS_KEY = os.environ.get("TIVO_MAK", "")
+TIVO_LAN_IP = os.environ.get("TIVO_LAN_IP", "")  # LAN IP of the TiVo unit
+RELAY_TAILSCALE_IP = os.environ.get("RELAY_TAILSCALE_IP", "")  # Tailscale IP of the relay host
+RELAY_SSH_USER = os.environ.get("RELAY_SSH_USER", "dvr")
+SSH_KEY_PATH = os.path.expanduser(os.environ.get("SSH_KEY_PATH", "~/.ssh/id_ed25519"))
+LOCAL_HTTP_PORT = int(os.environ.get("LOCAL_HTTP_PORT", "9003"))  # tunnelled TiVo HTTPS (443)
 LOCAL_DOWNLOAD_PORT = int(os.environ.get("LOCAL_DOWNLOAD_PORT", "9004"))  # tunnelled TiVo HTTP (80)
-OUTPUT_EXTENSION    = os.environ.get("OUTPUT_EXTENSION", "mpg")
+OUTPUT_EXTENSION = os.environ.get("OUTPUT_EXTENSION", "mpg")
 
 # Space-separated list of show titles to download, or set TIVO_ACCEPTED_SHOWS env var.
 # Each entry is matched case-insensitively against the recording title after stripping
 # punctuation (e.g. "Scooby-Doo" matches "Scooby Doo", "scooby-doo!", etc.).
 _env_shows = os.environ.get("TIVO_ACCEPTED_SHOWS", "")
 ACCEPTED_SHOWS: list[str] = (
-    [s.strip() for s in _env_shows.split(",") if s.strip()]
-    if _env_shows
-    else []
+    [s.strip() for s in _env_shows.split(",") if s.strip()] if _env_shows else []
     # Example: ["Scooby-Doo", "Inspector Gadget", "Pac-Man"]
 )
 
@@ -63,12 +61,17 @@ def ensure_tailscale():
 def establish_ssh_tunnel() -> subprocess.Popen:
     cmd = [
         "ssh",
-        "-i", SSH_KEY_PATH,
-        "-L", f"{LOCAL_HTTP_PORT}:{TIVO_LAN_IP}:443",
-        "-L", f"{LOCAL_DOWNLOAD_PORT}:{TIVO_LAN_IP}:80",
+        "-i",
+        SSH_KEY_PATH,
+        "-L",
+        f"{LOCAL_HTTP_PORT}:{TIVO_LAN_IP}:443",
+        "-L",
+        f"{LOCAL_DOWNLOAD_PORT}:{TIVO_LAN_IP}:80",
         "-N",
-        "-o", "StrictHostKeyChecking=no",
-        "-o", "ExitOnForwardFailure=yes",
+        "-o",
+        "StrictHostKeyChecking=no",
+        "-o",
+        "ExitOnForwardFailure=yes",
         f"{RELAY_SSH_USER}@{RELAY_TAILSCALE_IP}",
     ]
     proc = subprocess.Popen(cmd)
@@ -80,7 +83,8 @@ def check_remote_existence(fn: str, ds: str) -> bool:
     remote = f"{RCLONE_REMOTE_PATH}/{ds}/{fn}.{OUTPUT_EXTENSION}"
     res = subprocess.run(
         ["rclone", "lsf", remote, "--config", RCLONE_CONFIG_PATH],
-        capture_output=True, text=True,
+        capture_output=True,
+        text=True,
     )
     return res.returncode == 0 and bool(res.stdout.strip())
 
@@ -95,9 +99,7 @@ class LegacyTLSAdapter(HTTPAdapter):
         ctx.options |= 0x4
         ctx.set_ciphers("DEFAULT@SECLEVEL=1")
         ctx.check_hostname = False
-        self.poolmanager = PoolManager(
-            num_pools=connections, maxsize=maxsize, block=block, ssl_context=ctx
-        )
+        self.poolmanager = PoolManager(num_pools=connections, maxsize=maxsize, block=block, ssl_context=ctx)
 
 
 retry_strategy = Retry(
@@ -168,9 +170,7 @@ def fetch_recordings() -> list[tuple[str, str, str]]:
 
         ep_tag = details.find("tivo:EpisodeTitle", ns)
         raw_ep = ep_tag.text if ep_tag is not None else "Unknown"
-        clean_ep = " ".join(
-            raw_ep.replace("/", "; ").replace(":", "; ").replace(";", "; ").split()
-        )
+        clean_ep = " ".join(raw_ep.replace("/", "; ").replace(":", "; ").replace(";", "; ").split())
 
         capture_date = details.find("tivo:CaptureDate", ns)
         dt = datetime.fromtimestamp(int(capture_date.text, 16))
@@ -202,17 +202,23 @@ def process(tivo_file: str, fn: str, ds: str):
     print(f"  Uploading to {RCLONE_REMOTE_PATH}/{ds}/")
     subprocess.run(
         [
-            "rclone", "mkdir",
+            "rclone",
+            "mkdir",
             f"{RCLONE_REMOTE_PATH}/{ds}/",
-            "--config", RCLONE_CONFIG_PATH,
+            "--config",
+            RCLONE_CONFIG_PATH,
         ]
     )
     subprocess.run(
         [
-            "rclone", "move", ".",
+            "rclone",
+            "move",
+            ".",
             f"{RCLONE_REMOTE_PATH}/{ds}/",
-            "--include", f"*.{OUTPUT_EXTENSION}",
-            "--config", RCLONE_CONFIG_PATH,
+            "--include",
+            f"*.{OUTPUT_EXTENSION}",
+            "--config",
+            RCLONE_CONFIG_PATH,
         ]
     )
 
@@ -250,20 +256,29 @@ if __name__ == "__main__":
             tivo_file = f"{name}.TiVo"
             print(f"  Downloading {tivo_file}…")
 
-            result = subprocess.run([
-                "curl",
-                "--digest",
-                "--user", f"tivo:{MEDIA_ACCESS_KEY}",
-                "--http1.0",
-                "--header", "Connection: close",
-                "--cookie-jar", "/tmp/tivoarr_cookies",
-                "--cookie", "/tmp/tivoarr_cookies",
-                "--retry", "5",
-                "--retry-delay", "5",
-                "--fail",
-                "-o", tivo_file,
-                download_url,
-            ])
+            result = subprocess.run(
+                [
+                    "curl",
+                    "--digest",
+                    "--user",
+                    f"tivo:{MEDIA_ACCESS_KEY}",
+                    "--http1.0",
+                    "--header",
+                    "Connection: close",
+                    "--cookie-jar",
+                    "/tmp/tivoarr_cookies",
+                    "--cookie",
+                    "/tmp/tivoarr_cookies",
+                    "--retry",
+                    "5",
+                    "--retry-delay",
+                    "5",
+                    "--fail",
+                    "-o",
+                    tivo_file,
+                    download_url,
+                ]
+            )
 
             if result.returncode != 0:
                 print(f"  Download failed, skipping.")
